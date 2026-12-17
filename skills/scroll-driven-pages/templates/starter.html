@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Starter scroll page (replace this title)</title>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+/* 1. Root background first, so nothing flashes white before the rest paints.
+   Deliberately plain greys: this is a scaffold, not a recommended look. */
+html { background: #2b2b2b; color: #e6e6e6; }
+
+/* 2. Tokens: every colour and font lives here. */
+:root {
+  --bg: #2b2b2b; --bg-2: #3a3a3a; --ink: #e6e6e6; --ink-dim: #a8a8a8; --accent: #d0d0d0;
+  --font: system-ui, sans-serif;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { overflow-x: clip; }              /* stops sideways scroll without breaking sticky */
+body { margin: 0; font: 1.0625rem/1.55 var(--font); background: var(--bg); }
+img, canvas, video { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.wrap { width: min(68rem, 100% - 2.5rem); margin-inline: auto; }
+section { padding-block: 6rem; }
+h1, h2 { line-height: 1.05; margin: 0 0 1rem; }
+
+.skip { position: absolute; left: -999rem; z-index: 30; padding: .6rem 1rem; background: var(--ink); color: var(--bg); }
+.skip:focus { position: fixed; left: 1rem; top: 1rem; }   /* fixed: a skip link far down the page still shows where the visitor is */
+
+/* Hero with a headline sized to run edge to edge (see spanHeadline). */
+.hero { min-height: 90svh; display: grid; grid-template-columns: minmax(0, 1fr); align-content: end; padding-bottom: 4rem; }
+.hero h1 { font-weight: 800; letter-spacing: -0.02em; }
+.hero h1 [data-span-line] { display: block; }
+.hero p { max-width: 34rem; color: var(--ink-dim); }
+
+/* Pinned film scene. Static by default; tall and pinned only with JS. */
+.film .pin { position: relative; }
+.film canvas { display: none; }                         /* no JS: no empty box */
+.film .steps { list-style: none; margin-block: 0; padding: 0; display: grid; gap: 2rem; }
+.film .steps li { max-width: 26rem; }
+.film .still { width: 100%; max-height: 60svh; object-fit: cover; margin-bottom: .75rem; }
+.film .still:not([src]) { display: none; }
+.cover { display: none; }
+.js .film { height: 420svh; padding: 0; }              /* scene length, see FILM_MAP */
+.js .film .pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.js .film canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.js .film .still { display: none; }
+.js .film .steps li { position: absolute; left: 1.25rem; right: 1.25rem; bottom: 12svh; opacity: 0;
+  padding: 1rem 1.25rem; background: rgb(30 30 30 / .78); border-radius: 6px; }
+.js .cover { display: grid; place-items: center; position: absolute; inset: 0; background: var(--bg);
+  transition: opacity .6s var(--ease-out); }
+.js .cover.is-lifted { opacity: 0; pointer-events: none; }
+@media (min-width: 700px) { .js .film .steps li { left: 6vw; right: auto; } }
+
+/* Entrances: only scripted pages start them lowered and transparent. */
+.js [data-enter]:not(.entered) { opacity: 0; translate: 0 1.25rem; }
+.js [data-enter] { transition: opacity .7s var(--ease-out), translate .7s var(--ease-out); }
+
+/* Scroll progress bar: CSS scroll timeline where supported, absent elsewhere. */
+.progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  .progress { display: block; position: fixed; inset: 0 0 auto; height: 3px; z-index: 5;
+    background: var(--accent); transform-origin: 0 50%;
+    animation: grow 1ms linear both; animation-timeline: scroll(root); }  /* 1ms: Firefox skips a zero-duration timeline animation */
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
+
+/* Reduced motion: the film collapses to stills with their copy; no entrances. */
+@media (prefers-reduced-motion: reduce) {
+  .js .film { height: auto; padding-block: 6rem; }
+  .js .film .pin { position: relative; height: auto; overflow: visible; }
+  .js .film canvas, .js .cover { display: none; }
+  .js .film .still[src] { display: block; }
+  .js .film .steps li { position: static; opacity: 1 !important; background: none; padding: 0; }
+  .js [data-enter] { opacity: 1; translate: none; transition: none; }
+}
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.card { background: var(--bg-2); padding: 1.5rem; border-radius: 6px; }
+footer { padding-block: 3rem; color: var(--ink-dim); }
+</style>
+</head>
+<body>
+<!-- All page copy lives in this markup; scripts read it, never duplicate it. -->
+<div class="progress" aria-hidden="true"></div>
+<a class="skip" href="#after-film">Skip the film</a>
+
+<header class="hero wrap">
+  <h1 id="title"><span data-span-line>Placeholder</span><span data-span-line>headline here</span></h1>
+  <p>Placeholder intro: one sentence saying what the visitor gets. Replace before shipping.</p>
+</header>
+
+<section class="film" id="film" data-scene aria-label="Film in three steps">
+  <div class="pin">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover" aria-hidden="true">Loading</div>
+    <ol class="steps wrap" aria-live="off">
+      <!-- With real frames: write each still's src here (so it shows without JS) and add
+           <source media="(max-aspect-ratio: 4/5)" srcset="portrait still"> inside the picture. -->
+      <li><picture><img class="still" alt="Step one key frame (describe it)"></picture><h2>Step one</h2><p>Placeholder copy for the first hold.</p></li>
+      <li><picture><img class="still" alt="Step two key frame (describe it)"></picture><h2>Step two</h2><p>Placeholder copy for the second hold.</p></li>
+      <li><picture><img class="still" alt="Step three key frame (describe it)"></picture><h2>Step three</h2><p>Placeholder copy for the third hold.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="after-film" class="wrap" tabindex="-1">
+  <h2 data-enter>A calm section</h2>
+  <div class="cards">
+    <div class="card" data-enter><h3>Point one</h3><p>Placeholder detail.</p></div>
+    <div class="card" data-enter><h3>Point two</h3><p>Placeholder detail.</p></div>
+    <div class="card" data-enter><h3>Point three</h3><p>Placeholder detail.</p></div>
+  </div>
+</section>
+<footer class="wrap">Placeholder footer. Stand-in drawings are used in the film until real frames exist.</footer>
+
+<script type="module">
+import { addScene, markBeats, reducedMotion } from './lib/engine.js';
+import { phase, holdCurve } from './lib/math.js';
+import { sequencePlayer } from './lib/sequence.js';
+import { spanHeadline, entrances } from './lib/page.js';
+
+// Scroll map for the film scene. Scene length is set in CSS (.js .film height).
+const FILM_MAP = {
+  // [scroll progress, film time]: equal neighbouring times are holds.
+  remap: [[0, 0], [0.16, 0.30], [0.30, 0.30],   // travel, then hold on step one
+          [0.46, 0.62], [0.60, 0.62],            // travel, hold on step two
+          [0.80, 1.00], [1, 1]],                 // travel, hold on step three to the end
+  beats: [
+    { from: 0.16, to: 0.30, step: 0 },  // step one copy visible during the first hold
+    { from: 0.46, to: 0.60, step: 1 },  // step two copy
+    { from: 0.80, to: 1.00, step: 2 },  // step three copy stays to the end
+  ],
+  fade: 0.03,                           // copy fades in and out over this much progress
+};
+
+// Frame source. null = generated stand-in drawings. Replace with the manifest
+// written by scripts/frames.mjs (paste it here so the page also works from a file).
+const FILM_MEDIA = null;
+
+const scene = document.getElementById('film');
+const canvas = scene.querySelector('canvas');
+const steps = [...scene.querySelectorAll('.steps li')];
+markBeats(scene, FILM_MAP.beats);
+
+const portrait = matchMedia('(max-aspect-ratio: 4/5)').matches;
+function standIn(i, count, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), t = i / (count - 1);
+  g.fillStyle = `hsl(0 0% ${18 + t * 12}%)`; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#9a9a9a';
+  g.beginPath(); g.arc(w * (0.15 + 0.7 * t), h * (0.55 - 0.25 * Math.sin(t * Math.PI)), Math.min(w, h) * 0.12, 0, 7); g.fill();
+  g.fillStyle = '#6f6f6f'; g.font = `${Math.round(Math.min(w, h) / 14)}px system-ui`; g.textAlign = 'center';
+  g.fillText(`stand-in frame ${i + 1} / ${count}`, w / 2, h * 0.2);   // centred, so any crop keeps it
+  return c;
+}
+const toTime = holdCurve(FILM_MAP.remap);
+// Film time at the middle of each beat: the still for that step.
+const holdTime = k => toTime((FILM_MAP.beats[k].from + FILM_MAP.beats[k].to) / 2);
+let film = null;
+if (FILM_MEDIA) {
+  const set = FILM_MEDIA.sets[portrait ? 'portrait' : 'landscape'];
+  const src = i => set.pattern.replace('{n}', String(i + 1).padStart(set.pad, '0'));
+  steps.forEach((li, k) => { const img = li.querySelector('.still');
+    if (!img.getAttribute('src')) img.src = src(Math.round(holdTime(k) * (set.count - 1))); });
+  // Under reduced motion the scene is stills only, so the frames are never fetched.
+  const first = steps[0].querySelector('.still');
+  if (!reducedMotion.matches) film = sequencePlayer(canvas, { total: set.count, url: src, anchor: set.focus,
+    veil: scene.querySelector('.cover'), backdrop: first.currentSrc || first.src });
+} else {
+  const count = 90, [w, h] = portrait ? [720, 1280] : [1280, 720];
+  steps.forEach((li, k) => { li.querySelector('.still').src = standIn(Math.round(holdTime(k) * 89), 90, w / 2, h / 2).toDataURL('image/webp'); });
+  if (!reducedMotion.matches) film = sequencePlayer(canvas, { total: count, veil: scene.querySelector('.cover'),
+    fetch: i => new Promise(r => setTimeout(() => r(standIn(i, count, w, h)), 5)) });
+}
+
+addScene(scene, p => {
+  if (!film) return;                         // reduced motion: collapsed to stills by CSS
+  film.show(toTime(p));
+  for (const b of FILM_MAP.beats) {
+    const a = phase(p, b.from - FILM_MAP.fade, b.from) * (1 - phase(p, b.to, b.to + FILM_MAP.fade));
+    steps[b.step].style.opacity = a.toFixed(3);
+  }
+});
+
+spanHeadline(document.getElementById('title'));
+entrances();
+</script>
+</body>
+</html>

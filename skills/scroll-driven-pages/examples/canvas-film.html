@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Vela IV, a planetarium evening (example: scroll film drawn in code)</title>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+html { background: #0a0e1c; color: #eee6d6; }
+:root {
+  --bg: #0a0e1c; --bg-2: #121830; --ink: #eee6d6; --dim: #9aa0b4; --accent: #f08a5d;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { overflow-x: clip; }
+body { margin: 0; font: 1.05rem/1.6 var(--sans); background: var(--bg); }
+img, canvas { display: block; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+h1, h2 { font-family: var(--serif); font-weight: 400; line-height: 1; margin: 0; }
+.eyebrow { font: 600 .72rem/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; color: var(--accent); margin: 0 0 1rem; }
+.wrap { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+.skip { position: absolute; left: -999rem; z-index: 30; padding: .6rem 1rem; background: var(--ink); color: var(--bg); }
+.skip:focus { position: fixed; left: 1rem; top: 1rem; }
+
+.hero { min-height: 88svh; display: grid; align-content: end; padding-block: 6rem 4rem; }
+.hero h1 { font-size: clamp(3.2rem, 10vw, 8.5rem); letter-spacing: -.02em; }
+.hero h1 em { color: var(--accent); }
+.hero p { max-width: 30rem; color: var(--dim); margin: 1.4rem 0 0; }
+
+/* Film: plain section without script, tall and pinned with it. */
+.film { width: min(70rem, 100% - 2.5rem); margin-inline: auto; }
+.film .pin { position: relative; }
+.film canvas, .film .veil { display: none; }
+.poster { aspect-ratio: 16 / 9; margin-bottom: 3rem; position: relative; overflow: hidden;
+  background: radial-gradient(circle at 50% 55%, #1a2244, var(--bg) 70%); }
+.poster::before { content: ""; position: absolute; left: 50%; top: 55%; width: 24%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f6d7a7, #d98b5b 45%, #5a2d3a 80%, #1d1630); }
+.poster::after { content: ""; position: absolute; left: 50%; top: 55%; width: 52%; aspect-ratio: 3.4; translate: -50% -50%; rotate: -12deg;
+  border-radius: 50%; border: .5rem solid rgb(238 222 196 / .45); }
+.film .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.5rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.film .still { display: none; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; margin-bottom: 1rem; }
+.film li h2 { font-size: 2rem; margin-bottom: .5rem; }
+.film li p { margin: 0; color: var(--dim); }
+.film li .n { font: 600 .72rem/1 var(--sans); letter-spacing: .24em; color: var(--accent); margin-bottom: .8rem; }
+
+.js .film { height: 520svh; width: auto; }                              /* scene length, see FILM_MAP */
+.js .film .pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+.js .film canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.js .film .poster { display: none; }
+.js .film .steps { position: absolute; inset: 0; display: block; }
+.js .film .steps li { position: absolute; left: 6vw; top: 50%; translate: 0 -50%; width: min(27rem, 38vw); opacity: 0;
+  padding: 1.6rem 1.8rem; background: rgb(10 14 28 / .84); border-top: 2px solid var(--accent); }
+.js .film li h2 { font-size: 2.6rem; }
+.js .film .veil { display: grid; place-items: center; position: absolute; inset: 0; background: var(--bg); color: var(--dim);
+  font: 600 .72rem/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; transition: opacity .6s var(--ease-out); }
+.js .film .veil.is-lifted { opacity: 0; pointer-events: none; }
+@media (max-aspect-ratio: 4/5) {
+  .js .film .steps li { left: 1.25rem; right: 1.25rem; top: auto; bottom: 8svh; translate: none; width: auto;
+    padding: 1.1rem 1.2rem; }
+  .js .film li h2 { font-size: 2rem; }
+}
+
+.after { padding-block: 7rem; display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+.after h2 { font-size: clamp(2.4rem, 5vw, 4rem); }
+.after p { color: var(--dim); margin: 0; }
+.after a { display: inline-block; margin-top: 1.4rem; padding: .9rem 1.4rem; background: var(--accent); color: var(--bg);
+  font: 600 .8rem/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; text-decoration: none; }
+@media (max-width: 760px) { .after { grid-template-columns: minmax(0, 1fr); } }
+footer { padding-block: 2.5rem; color: var(--dim); font-size: .85rem; border-top: 1px solid var(--bg-2); }
+
+.js [data-enter]:not(.entered) { opacity: 0; translate: 0 1.2rem; }
+.js [data-enter] { transition: opacity .7s var(--ease-out), translate .7s var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .js .film { height: auto; width: min(70rem, 100% - 2.5rem); }
+  .js .film .pin { position: relative; height: auto; overflow: visible; }
+  .js .film canvas, .js .film .veil { display: none; }
+  .js .film .poster { display: none; }
+  .js .film .steps { position: static; display: grid; }
+  .js .film .steps li { position: static; translate: none; width: auto; opacity: 1 !important; border: 0; padding: 0; background: none; }
+  .js .film .still[src] { display: block; }
+  .js [data-enter] { opacity: 1; translate: none; transition: none; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#after-film">Skip the film</a>
+<header class="hero wrap">
+  <p class="eyebrow">Planetarium evenings (placeholder venue)</p>
+  <h1>Tonight, <em>Vela IV.</em></h1>
+  <p>An invented ringed world, drawn in code for this example. Scroll down and the camera flies in: rings, moon, storm.</p>
+</header>
+
+<section class="film" id="film" data-scene aria-label="Fly-in to the planet Vela IV in three stops">
+  <div class="pin">
+    <canvas aria-hidden="true"></canvas>
+    <div class="veil" aria-hidden="true">Drawing the sky</div>
+    <div class="poster" role="img" aria-label="Drawing of a ringed apricot planet on a dark blue sky."></div>
+    <ol class="steps">
+      <li><img class="still" alt="Close view of the rings crossing in front of the planet."><p class="n">01</p><h2>The rings</h2><p>Ice and dust no thicker than a house, wider than the planet itself.</p></li>
+      <li><img class="still" alt="The small grey moon against the dark sky beside the planet."><p class="n">02</p><h2>The moon</h2><p>One small moon, a lap every few nights, always with the same face turned in.</p></li>
+      <li><img class="still" alt="A large pale oval storm among the planet's bands."><p class="n">03</p><h2>The storm</h2><p>A pale oval that has turned for longer than anyone has watched. Ten Earths across (placeholder).</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap after" id="after-film" tabindex="-1">
+  <h2 data-enter>Doors at 19:30, show at 20:00 (placeholder).</h2>
+  <div data-enter><p>Forty minutes under the dome, then the roof telescope if the sky is clear. Every time and price here is a placeholder.</p><a href="#film">Book a seat</a></div>
+</section>
+<footer class="wrap">Example page from the Scroll Driven Pages skill. Every frame is drawn by the script below; swap in rendered frames with <code>scripts/frames.mjs</code>.</footer>
+
+<script type="module">
+import { addScene, markBeats, reducedMotion } from '../templates/lib/engine.js';
+import { phase, holdCurve, ease, mix } from '../templates/lib/math.js';
+import { sequencePlayer } from '../templates/lib/sequence.js';
+import { entrances } from '../templates/lib/page.js';
+
+const FILM_MAP = {                                // scene height 520svh, set in CSS
+  remap: [[0, 0], [0.18, 0.33], [0.32, 0.33],     // fly in, hold on the rings
+          [0.50, 0.66], [0.64, 0.66],             // swing to the moon, hold
+          [0.84, 1], [1, 1]],                     // dive to the storm, hold to the end
+  beats: [{ from: 0.18, to: 0.32, step: 0 }, { from: 0.50, to: 0.64, step: 1 }, { from: 0.84, to: 1, step: 2 }],
+  fade: 0.035,
+};
+const FRAMES = 96;
+
+// ---- the frame painter: everything below is the "render". Swap it for real
+// frames by passing url: i => `assets/film/land/f${...}.webp` to sequencePlayer.
+const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+const stars = Array.from({ length: 260 }, () => [rand() * 2 - 1, rand() * 2 - 1, rand() ** 3]);
+// Camera stops: [time, x, y, zoom]; travel between them uses ease.inOut.
+const CAM = [[0, 0, 0, 0.62], [0.33, -1.55, 0.18, 2.1], [0.66, 1.95, -0.5, 3.4], [1, 0.1, -0.2, 3.6]];
+function camera(t) {
+  let k = 0; while (k < CAM.length - 2 && t > CAM[k + 1][0]) k++;
+  const [t0, ...a] = CAM[k], [t1, ...b] = CAM[k + 1], u = ease.inOut(phase(t, t0, t1));
+  return a.map((v, i) => mix(v, b[i], u));
+}
+function paint(g, t, W, H) {
+  const [cx, cy, zoom] = camera(t);
+  const unit = Math.min(W, H) * 0.26 * zoom;
+  const lift = W < H ? -H * 0.14 : 0;                       // portrait: subject sits high, copy goes low
+  const X = x => W / 2 + (x - cx) * unit, Y = y => H / 2 + lift + (y - cy) * unit;
+  g.fillStyle = '#0a0e1c'; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(X(0), Y(0), 0, X(0), Y(0), unit * 3);
+  glow.addColorStop(0, 'rgba(60,70,130,.35)'); glow.addColorStop(1, 'rgba(10,14,28,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  for (const [sx, sy, b] of stars) {                        // far stars drift less than the planet
+    const px = W / 2 + (sx * 1.2 - cx * 0.05) * W, py = H / 2 + (sy * 1.2 - cy * 0.05) * H;
+    g.fillStyle = `rgba(238,230,214,${0.25 + b * 0.75})`; g.fillRect(px, py, 1 + b * 1.6, 1 + b * 1.6);
+  }
+  const tilt = -0.21;
+  const rings = front => {
+    for (let r = 1.45; r < 2.35; r += 0.035) {
+      const a = 0.18 + 0.5 * Math.abs(Math.sin(r * 9.7));
+      g.strokeStyle = `rgba(236,214,180,${(r > 1.9 && r < 1.98 ? 0.04 : a * 0.55).toFixed(3)})`;
+      g.lineWidth = unit * 0.034;
+      g.beginPath(); g.ellipse(X(0), Y(0), r * unit, r * unit * 0.26, tilt, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); g.stroke();
+    }
+  };
+  rings(false);
+  g.save(); g.beginPath(); g.arc(X(0), Y(0), unit, 0, Math.PI * 2); g.clip();
+  const bands = ['#f3d6a4', '#e7b07c', '#d98b5b', '#f0c993', '#c66f4f', '#e9b98a', '#b65d4a', '#efcf9e'];
+  for (let i = -12; i < 12; i++) {                         // wavy bands, drifting with time
+    g.fillStyle = bands[(i + 24) % bands.length];
+    g.beginPath(); g.moveTo(X(-1.1), Y(i / 11));
+    for (let x = -1.1; x <= 1.1; x += 0.05) g.lineTo(X(x), Y(i / 11 + 0.018 * Math.sin(x * 6 + i * 1.7 + t * 3)));
+    g.lineTo(X(1.1), Y(i / 11 + 0.2)); g.lineTo(X(-1.1), Y(i / 11 + 0.2)); g.fill();
+  }
+  const sx = 0.28 + t * 0.1, sy = -0.18;                    // the storm
+  g.fillStyle = '#fbe9cf'; g.beginPath(); g.ellipse(X(sx), Y(sy), unit * 0.2, unit * 0.09, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#e39a6c'; g.beginPath(); g.ellipse(X(sx), Y(sy), unit * 0.12, unit * 0.05, 0, 0, Math.PI * 2); g.fill();
+  const shade = g.createRadialGradient(X(-0.45), Y(-0.45), unit * 0.1, X(0), Y(0), unit * 1.05);
+  shade.addColorStop(0, 'rgba(255,240,220,.18)'); shade.addColorStop(0.55, 'rgba(10,14,28,0)'); shade.addColorStop(1, 'rgba(10,14,28,.9)');
+  g.fillStyle = shade; g.fillRect(0, 0, W, H);
+  g.restore();
+  rings(true);
+  const m = 0.2 + t * 0.3, mx = 2.6 * Math.cos(m), my = -0.7 * Math.sin(m) - 0.35;   // the moon
+  const moon = g.createRadialGradient(X(mx - 0.06), Y(my - 0.06), 0, X(mx), Y(my), unit * 0.2);
+  moon.addColorStop(0, '#d9d6cf'); moon.addColorStop(0.7, '#8e8a86'); moon.addColorStop(1, '#2b2c38');
+  g.fillStyle = moon; g.beginPath(); g.arc(X(mx), Y(my), unit * 0.18, 0, Math.PI * 2); g.fill();
+  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(10,14,28,0)'); v.addColorStop(1, 'rgba(10,14,28,.75)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+}
+
+// Frames become WebP images, like real frames: the browser may drop their
+// decoded pixels under memory pressure, which it cannot do for canvases.
+const portrait = matchMedia('(max-aspect-ratio: 4/5)').matches;
+const [W, H] = portrait ? [600, 1066] : [1280, 720];
+const scratch = document.createElement('canvas'); scratch.width = W; scratch.height = H;
+const sg = scratch.getContext('2d');
+const frame = i => new Promise(done => {
+  paint(sg, i / (FRAMES - 1), W, H);
+  scratch.toBlob(b => { const img = new Image(); img.src = URL.createObjectURL(b); img.decode().then(() => done(img)); }, 'image/webp', 0.85);
+});
+
+const scene = document.getElementById('film');
+const steps = [...scene.querySelectorAll('.steps li')];
+const toTime = holdCurve(FILM_MAP.remap);
+markBeats(scene, FILM_MAP.beats);
+let film = null;
+if (reducedMotion.matches) {                                // stills for the static version
+  FILM_MAP.beats.forEach((b, k) => { paint(sg, toTime((b.from + b.to) / 2), W, H); steps[k].querySelector('.still').src = scratch.toDataURL('image/webp', 0.8); });
+} else {
+  film = sequencePlayer(scene.querySelector('canvas'), { total: FRAMES, fetch: frame, veil: scene.querySelector('.veil') });
+}
+addScene(scene, p => {
+  if (!film) return;
+  film.show(toTime(p));
+  for (const b of FILM_MAP.beats) {
+    const a = phase(p, b.from - FILM_MAP.fade, b.from) * (b.to === 1 ? 1 : 1 - phase(p, b.to, b.to + FILM_MAP.fade));
+    steps[b.step].style.opacity = a.toFixed(3);
+    steps[b.step].style.transform = `translate3d(0, ${((1 - a) * 18).toFixed(1)}px, 0)`;
+  }
+});
+entrances();
+</script>
+</body>
+</html>
