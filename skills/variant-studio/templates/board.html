@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Variant Studio: SCREEN NAME</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  // Map the project's CSS variables to Tailwind names, so bg-primary here means what it means in the app.
+  tailwind.config = {
+    darkMode: "class",
+    theme: { extend: {
+      colors: {
+        border: "hsl(var(--border))", background: "hsl(var(--background))", foreground: "hsl(var(--foreground))",
+        primary: { DEFAULT: "hsl(var(--primary))", foreground: "hsl(var(--primary-foreground))" },
+        secondary: { DEFAULT: "hsl(var(--secondary))", foreground: "hsl(var(--secondary-foreground))" },
+        muted: { DEFAULT: "hsl(var(--muted))", foreground: "hsl(var(--muted-foreground))" },
+        accent: { DEFAULT: "hsl(var(--accent))", foreground: "hsl(var(--accent-foreground))" },
+        destructive: "hsl(var(--destructive))", card: "hsl(var(--card))", ring: "hsl(var(--ring))",
+      },
+      borderRadius: { lg: "var(--radius)", md: "calc(var(--radius) - 2px)", sm: "calc(var(--radius) - 4px)" },
+    } },
+  };
+</script>
+<style>
+  /* PASTE the project's variables here (from globals.css or its tokens file). Defaults are neutral. */
+  :root { --background: 0 0% 100%; --foreground: 240 10% 4%; --card: 0 0% 100%; --primary: 240 6% 10%; --primary-foreground: 0 0% 98%;
+          --secondary: 240 5% 96%; --secondary-foreground: 240 6% 10%; --muted: 240 5% 96%; --muted-foreground: 240 4% 46%;
+          --accent: 240 5% 96%; --accent-foreground: 240 6% 10%; --destructive: 0 72% 51%; --border: 240 6% 90%; --ring: 240 6% 10%; --radius: 0.75rem; }
+  .dark { --background: 240 10% 4%; --foreground: 0 0% 98%; --card: 240 10% 6%; --primary: 0 0% 98%; --primary-foreground: 240 6% 10%;
+          --secondary: 240 4% 16%; --secondary-foreground: 0 0% 98%; --muted: 240 4% 16%; --muted-foreground: 240 5% 65%;
+          --accent: 240 4% 16%; --accent-foreground: 0 0% 98%; --destructive: 0 63% 31%; --border: 240 4% 16%; --ring: 240 5% 84%; }
+  /* tabs layout (large UI): one variant at a time, full width, chosen from the tab bar */
+  [data-layout="tabs"] #board { display: block; }
+  [data-layout="tabs"] #board [data-variant] { display: none; }
+  [data-layout="tabs"] #board [data-variant].is-shown { display: flex; }
+</style>
+</head>
+<body class="bg-muted/40 text-foreground antialiased" data-layout="grid">
+<header class="z-20 md:sticky md:top-0 flex flex-wrap items-center gap-3 border-b border-border bg-background/90 px-6 py-3 backdrop-blur">
+  <h1 class="text-base font-semibold">SCREEN NAME</h1>
+  <span class="hidden text-sm text-muted-foreground sm:inline">Variant Studio · pick one, then tell your agent</span>
+  <div class="ml-auto flex flex-wrap items-center gap-2">
+    <button id="layout" class="h-9 rounded-md border border-border bg-background px-3 text-sm hover:bg-accent">Show as tabs</button>
+    <button id="theme" class="h-9 rounded-md border border-border bg-background px-3 text-sm hover:bg-accent">Dark</button>
+    <button id="copy" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:opacity-90">Copy feedback</button>
+  </div>
+</header>
+
+<nav id="tabs" role="tablist" aria-label="Variants" class="z-10 md:sticky md:top-[57px] flex gap-1 overflow-x-auto border-b border-border bg-background/90 px-6 py-2 backdrop-blur"></nav>
+
+<main id="board" class="grid gap-6 p-6 lg:grid-cols-2 xl:grid-cols-3">
+  <section data-variant="A" class="flex flex-col gap-3">
+    <div class="flex items-baseline gap-2">
+      <span class="flex size-7 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground">A</span>
+      <h2 class="font-semibold">Concept name</h2>
+    </div>
+    <p class="text-sm text-muted-foreground">One line: the idea, the shadcn components it uses, what it trades off.</p>
+    <div class="overflow-hidden rounded-lg border border-border bg-background">
+      <div class="p-6 text-sm text-muted-foreground">Mockup goes here.</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <label class="flex items-center gap-1.5"><input type="radio" name="pick" value="A"> Pick</label>
+      <select data-rate class="h-8 rounded-md border border-border bg-background px-2"><option value="">Rate</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+      <input data-note placeholder="What to change" class="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2">
+    </div>
+  </section>
+</main>
+
+<footer class="sticky bottom-0 z-20 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 px-6 py-3 backdrop-blur">
+  <span id="submit-hint" class="text-sm text-muted-foreground">Pick a variant, rate or note any of them, then submit.</span>
+  <button id="submit" class="ml-auto h-10 rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground hover:opacity-90">Submit feedback</button>
+</footer>
+
+<script>
+  const board = document.getElementById("board");
+  document.getElementById("theme").onclick = (e) => {
+    const dark = document.documentElement.classList.toggle("dark");
+    e.target.textContent = dark ? "Light" : "Dark";
+  };
+  // Layout: "grid" (small UI, side by side) or "tabs" (large UI, one at a time below a tab bar).
+  // The agent sets data-layout on <body>; the button switches for a second look.
+  const tabs = document.getElementById("tabs");
+  const sections = () => [...board.querySelectorAll("[data-variant]")];
+  let current = 0;
+  function show(i) {
+    const all = sections();
+    current = (i + all.length) % all.length;
+    all.forEach((s, k) => s.classList.toggle("is-shown", k === current));
+    [...tabs.children].forEach((t, k) => {
+      const on = k === current;
+      t.setAttribute("aria-selected", on);
+      t.className = "flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm " + (on ? "bg-primary text-primary-foreground" : "hover:bg-accent");
+    });
+  }
+  function buildTabs() {
+    tabs.replaceChildren(...sections().map((s, k) => {
+      const b = document.createElement("button");
+      b.role = "tab";
+      b.innerHTML = `<b>${s.dataset.variant}</b><span>${s.querySelector("h2")?.textContent ?? ""}</span>`;
+      b.onclick = () => show(k);
+      return b;
+    }));
+    show(current);
+  }
+  function setLayout(mode) {
+    document.body.dataset.layout = mode;
+    tabs.style.display = mode === "tabs" ? "" : "none"; // the variant tab bar exists only in tab mode
+    document.getElementById("layout").textContent = mode === "tabs" ? "Compare side by side" : "Show as tabs";
+    if (mode === "tabs") buildTabs();
+  }
+  document.getElementById("layout").onclick = () => setLayout(document.body.dataset.layout === "tabs" ? "grid" : "tabs");
+  document.addEventListener("keydown", (e) => {
+    if (document.body.dataset.layout !== "tabs" || e.target.closest("input, select, textarea")) return;
+    if (e.key === "ArrowRight") show(current + 1);
+    if (e.key === "ArrowLeft") show(current - 1);
+  });
+  setLayout(document.body.dataset.layout);
+  // Feedback: the pick, ratings and notes as JSON. Kept in this browser too, so a missed paste is not lost.
+  function feedback() {
+    const variants = [...board.querySelectorAll("[data-variant]")].map((s) => ({
+      variant: s.dataset.variant,
+      rating: Number(s.querySelector("[data-rate]").value) || null,
+      note: s.querySelector("[data-note]").value.trim(),
+    }));
+    const preferred = board.querySelector("input[name=pick]:checked")?.value ?? null;
+    const json = JSON.stringify({ board: document.title, preferred, variants }, null, 2);
+    localStorage.setItem("variant-studio:" + document.title, json);
+    return { json, preferred };
+  }
+  document.getElementById("copy").onclick = async (e) => {
+    await navigator.clipboard.writeText(feedback().json);
+    e.target.textContent = "Copied. Paste it to your agent";
+    setTimeout(() => (e.target.textContent = "Copy feedback"), 2000);
+  };
+  document.getElementById("submit").onclick = async () => {
+    const { json, preferred } = feedback();
+    await navigator.clipboard.writeText(json);
+    document.getElementById("submit-hint").textContent =
+      (preferred ? `Submitted: ${preferred}.` : "Submitted with no pick.") + " Copied, paste it to your agent.";
+  };
+</script>
+</body>
+</html>

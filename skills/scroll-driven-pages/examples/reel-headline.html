@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Six glazes, one kiln (example: sideways reel and a fitted headline)</title>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+html { background: #eee7da; color: #1f1c18; }
+:root {
+  --bg: #eee7da; --card: #f8f4ec; --ink: #1f1c18; --dim: #6c645a; --line: #d8cfc0; --accent: #b5532f;
+  --display: "Avenir Next Condensed", "Helvetica Neue", "Arial Narrow", sans-serif;
+  --text: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { overflow-x: clip; }
+body { margin: 0; font: 1.02rem/1.6 var(--text); background: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { width: min(80rem, 100% - 2.5rem); margin-inline: auto; }
+.skip { position: absolute; left: -999rem; z-index: 30; padding: .6rem 1rem; background: var(--ink); color: var(--bg); }
+.skip:focus { position: fixed; left: 1rem; top: 1rem; }
+.top { display: flex; justify-content: space-between; padding-block: 1.4rem; font: 600 .74rem/1 var(--text); letter-spacing: .2em; text-transform: uppercase; }
+
+/* Fitted headline: spanHeadline() measures each line and sizes it to the column. */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 2rem 4rem; border-bottom: 1px solid var(--line); }
+.hero h1 { margin: 0; font: 800 clamp(3rem, 13vw, 12rem)/.86 var(--display); text-transform: uppercase; letter-spacing: -.01em; }
+.hero h1 [data-span-line] { display: block; }
+.hero h1 .soft { color: var(--accent); }
+.hero .sub { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 3rem; margin-top: 2rem; }
+.hero .sub p { margin: 0; max-width: 30rem; color: var(--dim); }
+.hero .sub strong { font: italic 400 1.4rem/1.3 var(--serif); }
+
+/* Reel: a native snap scroller by default; pinned and scroll-driven on wide screens with script. */
+.reel { padding-block: 5rem; }
+.reel .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem 2rem; margin-bottom: 2rem; padding-inline: 1.25rem; }
+.reel h2 { margin: 0; font: 800 clamp(2rem, 4vw, 3.4rem)/.9 var(--display); text-transform: uppercase; }
+.reel .head p { margin: 0; color: var(--dim); max-width: 22rem; }
+.reel ol { list-style: none; margin: 0; padding: 0 1.25rem 1rem; display: flex; gap: 1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; }
+.reel li { flex: 0 0 min(80vw, 24rem); scroll-snap-align: center; background: var(--card); padding: 1.4rem 1.4rem 1.6rem; border: 1px solid var(--line); }
+.reel li h3 { margin: 1.2rem 0 .3rem; font: 800 1.8rem/1 var(--display); text-transform: uppercase; }
+.reel li .meta { font: 600 .7rem/1.2 var(--text); letter-spacing: .18em; text-transform: uppercase; color: var(--accent); }
+.reel li p { margin: .6rem 0 0; color: var(--dim); font-size: .95rem; }
+/* The bowl is drawn in CSS: a dipped body, a rim, a soft shadow. Each card sets three colours. */
+.art { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: radial-gradient(120% 90% at 50% 20%, #fffaf2, #e6dccb); }
+.bowl { position: absolute; inset: 0; }
+.bowl::before { content: ""; position: absolute; left: 18%; right: 18%; top: 36%; height: 44%; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  background: linear-gradient(172deg, var(--glaze) 0 58%, var(--glaze-2) 64%, var(--clay) 64.5% 100%);
+  box-shadow: inset -1.4rem -1rem 2rem rgb(0 0 0 / .18), inset 1rem .4rem 1.6rem rgb(255 255 255 / .18); }
+.bowl::after { content: ""; position: absolute; left: 18%; right: 18%; top: 30%; height: 13%; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glaze-2) 0 55%, var(--glaze) 80%, color-mix(in srgb, var(--glaze) 70%, white) 100%); }
+.art::after { content: ""; position: absolute; left: 24%; right: 24%; bottom: 13%; height: 7%; border-radius: 50%; background: rgb(60 45 30 / .22); filter: blur(6px); }
+
+.js .reel ol { will-change: transform; }
+@media (min-width: 700px) {
+  .js .reel { height: 460svh; padding: 0; }                    /* six cards x 60svh, plus one screen */
+  .js .reel .pin { position: sticky; top: 0; height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr);
+    align-content: center; overflow: hidden; }
+  .js .reel ol { overflow: visible; width: max-content; padding-inline: calc(50vw - 14rem); }
+  .js .reel li { flex-basis: 28rem; }
+  .js .reel .head { width: min(80rem, 100% - 2.5rem); margin-inline: auto; padding-inline: 0; }
+}
+.visit { padding-block: 6rem; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem; border-top: 1px solid var(--line); }
+.visit h2 { margin: 0; font: 800 clamp(2.4rem, 6vw, 5rem)/.88 var(--display); text-transform: uppercase; }
+.visit p { margin: 0 0 1.2rem; color: var(--dim); }
+.visit a { display: inline-block; padding: .9rem 1.3rem; background: var(--ink); color: var(--bg); text-decoration: none;
+  font: 600 .78rem/1 var(--text); letter-spacing: .16em; text-transform: uppercase; }
+@media (max-width: 760px) { .visit { grid-template-columns: minmax(0, 1fr); } }
+footer { padding-block: 2rem 3rem; color: var(--dim); font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) {
+  .js .reel { height: auto; padding-block: 5rem; }
+  .js .reel .pin { position: relative; height: auto; display: block; }
+  .js .reel ol { width: auto; padding-inline: 1.25rem; overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#visit">Skip the glazes</a>
+<div class="wrap top"><span>Saltmarsh Pottery (placeholder)</span><span>Winter firing</span></div>
+<header class="wrap hero">
+  <h1 id="title"><span data-span-line>Six glazes,</span><span data-span-line class="soft">one kiln.</span></h1>
+  <div class="sub">
+    <strong>Fired together on the first of the month.</strong>
+    <p>Every bowl on this page is thrown, dipped and fired in the same load. Names, cones and prices are placeholders for this example.</p>
+  </div>
+</header>
+
+<section class="reel" data-scene aria-label="The six glazes of the winter firing">
+  <div class="pin">
+    <div class="head"><h2>The winter set</h2><p>Scroll and the shelf slides past. On a phone, swipe it.</p></div>
+    <ol data-track>
+      <li style="--glaze:#2f5d62; --glaze-2:#5f9a8f; --clay:#c9a27c"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">01 &middot; Cone 10</p><h3>Tidepool</h3><p>Deep teal that breaks to green on the rim.</p></li>
+      <li style="--glaze:#e9e2d0; --glaze-2:#fbf8ef; --clay:#9c7a5b"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">02 &middot; Cone 10</p><h3>Salt cream</h3><p>A soft white with iron freckles where it runs thin.</p></li>
+      <li style="--glaze:#8c3b22; --glaze-2:#c2683f; --clay:#d2b293"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">03 &middot; Cone 10</p><h3>Rust tenmoku</h3><p>Black-brown pooling to rust at every edge.</p></li>
+      <li style="--glaze:#9aa58a; --glaze-2:#c8cfb4; --clay:#b48e6a"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">04 &middot; Cone 9</p><h3>Celadon moss</h3><p>Glassy grey-green; crackles for a week after firing.</p></li>
+      <li style="--glaze:#3b3a4f; --glaze-2:#6c6a8a; --clay:#c7a684"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">05 &middot; Cone 10</p><h3>Nightjar</h3><p>Ink blue with a matte skin you want to hold.</p></li>
+      <li style="--glaze:#d39b52; --glaze-2:#efc98a; --clay:#a7805e"><div class="art"><div class="bowl" data-drift></div></div><p class="meta">06 &middot; Cone 9</p><h3>Honey ash</h3><p>Wood-ash amber, never the same twice.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap visit" id="visit" tabindex="-1">
+  <h2>Open studio, Saturdays.</h2>
+  <div><p>Pick from the shelf, or order a set from the next firing. Hours and prices are placeholders.</p><a href="#title">Plan a visit</a></div>
+</section>
+<footer class="wrap">Example page from the Scroll Driven Pages skill: fitted headline and sideways reel. Every bowl is CSS.</footer>
+
+<script type="module">
+import { markBeats, reducedMotion } from '../templates/lib/engine.js';
+import { sidewaysReel } from '../templates/lib/reel.js';
+import { spanHeadline, entrances } from '../templates/lib/page.js';
+
+spanHeadline(document.getElementById('title'));
+const reel = document.querySelector('.reel');
+// One beat per card, so the checker shoots each card at the centre line.
+markBeats(reel, Array.from({ length: 6 }, (_, i) => ({ from: Math.max(0, i / 5 - 0.001), to: Math.min(1, i / 5 + 0.001) })));
+if (!reducedMotion.matches) sidewaysReel(reel, { drift: 18 });     // reduced motion keeps the native scroller
+entrances();
+</script>
+</body>
+</html>

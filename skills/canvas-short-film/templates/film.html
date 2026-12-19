@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas film</title>
+<style>
+  html, body { margin: 0; background: #202020; color: #ddd; font: 14px system-ui, sans-serif; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; }
+  canvas { max-width: 100%; height: auto; background: #000; }
+  #ui { display: flex; gap: 10px; align-items: center; width: min(100%, 960px); }
+  #scrub { flex: 1; }
+  button { font: inherit; padding: 4px 10px; }
+  body.render #ui { display: none; }
+  body.render #stage { padding: 0; }
+  body.render canvas { max-width: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="film"></canvas>
+  <div id="ui">
+    <button id="play">Play with sound</button>
+    <button id="pause">Pause</button>
+    <input id="scrub" type="range" min="0" value="0" step="1">
+    <span id="readout">0</span>
+  </div>
+</div>
+<script>
+"use strict";
+/* =====================================================================
+   1. Constants. Width and height must be even for H.264.
+   ===================================================================== */
+const W = 1920, H = 1080, FPS = 30, DURATION = 6;          // seconds
+const FRAMES = Math.round(DURATION * FPS);
+const IS_LOOP = false;          // true: all motion periodic in DURATION
+const RENDER = new URLSearchParams(location.search).has("render");
+
+/* =====================================================================
+   2. Deterministic randomness, hashing, noise, easing.
+   Never use Math.random or the clock inside drawing.
+   ===================================================================== */
+function hash(...ints) {                 // integers -> float in [0, 1)
+  let h = 2166136261 >>> 0;
+  for (const v of ints) {
+    h ^= (v | 0) + 0x9e3779b9 + (h << 6) + (h >>> 2);
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+  }
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function seeded(seed) {                  // mulberry32 style generator
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const ease = {
+  inOut: t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2; },
+  out: t => 1 - ((1 - clamp(t)) ** 3),
+  back: t => { t = clamp(t); const c = 1.7; return 1 + (c + 1) * ((t - 1) ** 3) + c * ((t - 1) ** 2); },
+};
+function noise1(x, seed = 0) {           // smooth value noise, about -1..1
+  const i = Math.floor(x), f = x - i;
+  return lerp(hash(i, seed) * 2 - 1, hash(i + 1, seed) * 2 - 1, smooth(f));
+}
+function noise2(x, y, seed = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = smooth(x - ix), fy = smooth(y - iy);
+  const a = hash(ix, iy, seed), b = hash(ix + 1, iy, seed);
+  const c = hash(ix, iy + 1, seed), d = hash(ix + 1, iy + 1, seed);
+  return lerp(lerp(a, b, fx), lerp(c, d, fx), fy) * 2 - 1;
+}
+function shade(hex, amt) {               // amt -1..1: darker..lighter
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v =>
+    Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt));
+  return "#" + ch.map(v => v.toString(16).padStart(2, "0")).join("");
+}
+
+/* =====================================================================
+   3. Storyboard as data. Picture and sound both read this.
+   Times in beats; beat = 60 / TEMPO seconds.
+   ===================================================================== */
+const TEMPO = 100;
+const BEAT = 60 / TEMPO;
+const STORY = {
+  shape: "stepwise",
+  shots: [
+    { id: "S1", from: 0, to: 5, framing: "wide", move: "slow push in",
+      action: "two solid blocks and then an empty outline block drop onto the stack", lands: [1, 2, 3],
+      sound: "thud per block", out: "cut on beat 5 into the top block" },
+    { id: "S2", from: 5, to: 10, framing: "close", move: "drift up",
+      action: "the outline block fills from the bottom; caption appears", lands: [6, 8],
+      sound: "rising tone, chime at full", out: "hold to end" },
+  ],
+};
+const sec = beats => beats * BEAT;
+const CUTS = STORY.shots.slice(1).map(s => sec(s.from));
+// Sound cues: every visible action that needs a sound, in seconds.
+const SFX_CUES = [
+  { t: sec(1), sound: "thud" }, { t: sec(2), sound: "thud" }, { t: sec(3), sound: "thud" },
+  { t: sec(6), sound: "rise" }, { t: sec(8), sound: "chime" },
+];
+
+/* =====================================================================
+   4. One continuous world over global time t. Shots are only cameras.
+   World units: the floor is y = 0, up is negative y, 1 unit = 1 px at zoom 1.
+   ===================================================================== */
+const BLOCK = 260;
+function world(t) {
+  const blocks = [0, 1, 2].map(i => {
+    const land = sec(1 + i);                       // lands on beats 1, 2, 3
+    const p = clamp((t - (land - 0.45)) / 0.45);   // falls for 0.45 s
+    const restY = -BLOCK * (i + 1);
+    const y = lerp(restY - 900, restY, ease.out(p));
+    const squash = t > land ? 1 - 0.08 * Math.exp(-14 * (t - land)) : 1;
+    return { i, x: -BLOCK / 2, y, w: BLOCK, h: BLOCK, squash, visible: p > 0 };
+  });
+  const fill = ease.inOut((t - sec(6)) / sec(2));   // top block fills over 2 beats
+  return { blocks, fill };
+}
+
+/* Camera per shot: centre (cx, cy) in world units and zoom. */
+function cameraFor(shot, t) {
+  const local = (t - sec(shot.from)) / (sec(shot.to) - sec(shot.from));
+  if (shot.id === "S1") return { cx: 0, cy: -BLOCK * 1.5, zoom: lerp(1.0, 1.08, local) };
+  // Close shot: the top block takes about 65 percent of frame height.
+  return { cx: 0, cy: -BLOCK * 2.5 - lerp(0, 18, local), zoom: (H * 0.66) / BLOCK };
+}
+function shootWith(ctx, cam, draw) {
+  ctx.save();
+  ctx.translate(W / 2, H * 0.55);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.cx, -cam.cy);
+  draw();
+  ctx.restore();
+}
+
+/* =====================================================================
+   5. Region registry: text and key objects record their screen rectangle
+   each frame. Used to place text in free space and by the collision check.
+   ===================================================================== */
+let REGIONS = [];
+function screenRect(ctx, x, y, w, h) {
+  const m = ctx.getTransform();
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) {
+    const sx = m.a * cx + m.c * cy + m.e, sy = m.b * cx + m.d * cy + m.f;
+    left = Math.min(left, sx); right = Math.max(right, sx);
+    top = Math.min(top, sy); bottom = Math.max(bottom, sy);
+  }
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+function register(ctx, kind, name, x, y, w, h) {
+  REGIONS.push({ kind, name, ...screenRect(ctx, x, y, w, h) });
+}
+const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/* Draw text at the first candidate (screen coords, top-left) that is free. */
+function placeText(ctx, text, candidates, font, color) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = font;
+  const m = ctx.measureText(text);
+  const w = m.width, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+  let spot = candidates[candidates.length - 1];
+  for (const c of candidates) {
+    const r = { x: c.x, y: c.y, w, h };
+    if (r.x >= 0 && r.y >= 0 && r.x + w <= W && r.y + h <= H && !REGIONS.some(o => overlaps(o, r))) { spot = c; break; }
+  }
+  ctx.fillStyle = color;
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(text, spot.x, spot.y + m.actualBoundingBoxAscent);
+  REGIONS.push({ kind: "text", name: text, x: spot.x, y: spot.y, w, h });
+  ctx.restore();
+}
+
+/* =====================================================================
+   6. Drawing primitives. FRAME is set at the top of drawFrame only.
+   ===================================================================== */
+let FRAME = 0;
+const WOBBLE_STEP = 4;                     // refresh wobble every 4 frames
+// In loop mode the wobble repeats with the loop; pick a frame count divisible by WOBBLE_STEP.
+const wobbleKey = () => Math.floor((IS_LOOP ? ((FRAME % FRAMES) + FRAMES) % FRAMES : FRAME) / WOBBLE_STEP);
+
+/* Ink line through points, displaced by low-frequency noise. */
+function ink(ctx, pts, { id = 1, amp = 3, width = 4, color = "#222", double = true, closed = false } = {}) {
+  const k = wobbleKey();
+  const pass = (wid, alpha, extra) => {
+    ctx.save();
+    ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = wid;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    const seq = closed ? [...pts, pts[0]] : pts;
+    for (let s = 0; s < seq.length - 1; s++) {
+      const from = seq[s], to = seq[s + 1];
+      const segLen = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const steps = Math.max(2, Math.ceil(segLen / 12));            // a point every 12 px
+      for (let j = 0; j <= steps; j++) {
+        const u = j / steps, x = lerp(from[0], to[0], u), y = lerp(from[1], to[1], u);
+        const dx = noise2(x * 0.01, y * 0.01, id * 31 + k + extra) * amp;
+        const dy = noise2(y * 0.01, x * 0.01, id * 17 + k + extra) * amp;
+        if (s === 0 && j === 0) ctx.moveTo(x + dx, y + dy); else ctx.lineTo(x + dx, y + dy);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+  pass(width, 1, 0);
+  if (double) pass(width * 0.45, 0.5, 97);
+}
+const rectPts = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
+/* Parallel hatching clipped to a path-building function. */
+function hatch(ctx, buildPath, box, { angle = -0.8, gap = 14, color = "#333", width = 1.5, id = 3 } = {}) {
+  ctx.save();
+  buildPath(ctx); ctx.clip();
+  const span = Math.hypot(box.w, box.h) / 2;                 // half-diagonal covers any angle
+  ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+  ctx.rotate(angle);
+  for (let row = -span; row <= span; row += gap) {
+    const jit = noise1(row * 0.05, id + wobbleKey()) * 2;
+    ink(ctx, [[-span, row + jit], [span, row - jit]], { id: id + row, amp: 1.5, width, color, double: false });
+  }
+  ctx.restore();
+}
+
+/* Illustrated shape: fill, darker rim on the shadow side, light brush
+   strokes, edge in a deeper shade of the fill (not black). */
+function illustrated(ctx, buildPath, box, fill, { light = [-1, -1], id = 5 } = {}) {
+  ctx.save();
+  buildPath(ctx); ctx.fillStyle = fill; ctx.fill();
+  ctx.clip();
+  const g = ctx.createLinearGradient(              // created after transforms
+    box.x + box.w * (0.5 + 0.5 * light[0]), box.y + box.h * (0.5 + 0.5 * light[1]),
+    box.x + box.w * (0.5 - 0.5 * light[0]), box.y + box.h * (0.5 - 0.5 * light[1]));
+  g.addColorStop(0.55, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.28)");
+  ctx.fillStyle = g; ctx.fillRect(box.x, box.y, box.w, box.h);
+  const rnd = seeded(id * 7919);
+  ctx.strokeStyle = shade(fill, 0.25); ctx.lineCap = "round";
+  for (let i = 0; i < 5; i++) {
+    ctx.globalAlpha = 0.25 + rnd() * 0.2; ctx.lineWidth = box.w * (0.04 + rnd() * 0.04);
+    const y = box.y + box.h * (0.15 + rnd() * 0.5), x = box.x + box.w * (0.1 + rnd() * 0.3);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + box.w * (0.2 + rnd() * 0.3), y - box.h * 0.05); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save(); buildPath(ctx);
+  ctx.strokeStyle = shade(fill, -0.45); ctx.lineWidth = Math.max(2, box.w * 0.015); ctx.stroke();
+  ctx.restore();
+}
+
+/* Flat shape that fills in while a dashed construction outline fades. */
+function constructed(ctx, buildPath, box, fill, progress) {
+  ctx.save();
+  ctx.setLineDash([12, 10]); ctx.lineWidth = 2;
+  ctx.strokeStyle = shade(fill, -0.5); ctx.globalAlpha = 1 - smooth(progress);
+  buildPath(ctx); ctx.stroke();
+  ctx.restore();
+  ctx.save(); buildPath(ctx); ctx.clip();
+  ctx.fillStyle = fill;
+  const h = box.h * clamp(progress);
+  ctx.fillRect(box.x, box.y + box.h - h, box.w, h);
+  ctx.fillStyle = shade(fill, -0.2);                // darker side
+  ctx.fillRect(box.x + box.w * 0.72, box.y + box.h - h, box.w * 0.28, h);
+  ctx.restore();
+}
+
+/* Paper texture: built once from a fixed seed, so it is identical every frame. */
+let PAPER = null;
+function paper() {
+  if (PAPER) return PAPER;
+  PAPER = document.createElement("canvas"); PAPER.width = W; PAPER.height = H;
+  const p = PAPER.getContext("2d"), img = p.createImageData(W, H), rnd = seeded(1234);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 200 + rnd() * 30;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 22;
+  }
+  p.putImageData(img, 0, 0);
+  return PAPER;
+}
+
+/* Offscreen layer drawn then composited with a canvas filter (blur etc.). */
+const LAYER = document.createElement("canvas");
+function filteredLayer(ctx, filter, draw) {
+  LAYER.width = W; LAYER.height = H;           // resizing also clears it
+  const l = LAYER.getContext("2d");
+  draw(l);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.filter = filter;
+  ctx.drawImage(LAYER, 0, 0); ctx.restore();
+}
+
+/* =====================================================================
+   7. The film: drawFrame(n) draws frame n completely from n alone.
+   ===================================================================== */
+const PALETTE = { ground: "#c9c9c9", floor: "#9a9a9a", block: "#6f6f6f", ink: "#2b2b2b", fill: "#4a4a4a", text: "#1f1f1f" };
+const canvas = document.getElementById("film");
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext("2d");
+
+function shotAt(t) {
+  for (const s of STORY.shots) if (t < sec(s.to)) return s;
+  return STORY.shots[STORY.shots.length - 1];
+}
+
+function drawFrame(n) {
+  FRAME = n; REGIONS = [];
+  const t = n / FPS, shot = shotAt(t), wd = world(t), cam = cameraFor(shot, t);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.filter = "none";
+  ctx.fillStyle = PALETTE.ground; ctx.fillRect(0, 0, W, H);
+
+  // Soft light behind the stack, on a blurred layer.
+  filteredLayer(ctx, "blur(60px)", l => {
+    l.fillStyle = "rgba(255,255,255,0.55)";
+    l.beginPath(); l.ellipse(W / 2, H * 0.4, W * 0.25, H * 0.3, 0, 0, Math.PI * 2); l.fill();
+  });
+
+  shootWith(ctx, cam, () => {
+    // Floor: figures differ in value from the ground they stand on.
+    ctx.fillStyle = PALETTE.floor; ctx.fillRect(-4000, 0, 8000, 2000);
+    ink(ctx, [[-1500, 0], [1500, 0]], { id: 2, width: 5, color: PALETTE.ink });
+    for (const b of wd.blocks) {
+      if (!b.visible) continue;
+      const h = b.h * b.squash, y = b.y + (b.h - h);
+      const path = c => { c.beginPath(); c.roundRect(b.x, y, b.w, h, 6); };
+      const box = { x: b.x, y, w: b.w, h };
+      if (b.i === 2) {                       // lands as an outline, fills in shot 2
+        constructed(ctx, path, box, PALETTE.fill, wd.fill);
+      } else {
+        illustrated(ctx, path, box, PALETTE.block, { id: 10 + b.i });
+        if (b.i === 0) hatch(ctx, path, box, { id: 40, color: shade(PALETTE.block, -0.4) });
+      }
+      ink(ctx, rectPts(b.x, y, b.w, h), { id: 20 + b.i, closed: true, color: PALETTE.ink });
+      register(ctx, "object", "block" + b.i, b.x, y, b.w, h);
+    }
+  });
+
+  if (shot.id === "S2" && t > sec(8)) {
+    const a = smooth((t - sec(8)) / 0.4);
+    ctx.save(); ctx.globalAlpha = a;
+    placeText(ctx, "One block at a time.",
+      [{ x: 120, y: 120 }, { x: 120, y: H - 200 }, { x: W - 900, y: 120 }],
+      "600 72px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", PALETTE.text);
+    ctx.restore();
+  }
+
+  ctx.save(); ctx.globalAlpha = 0.6; ctx.drawImage(paper(), 0, 0); ctx.restore();
+}
+
+/* =====================================================================
+   8. Sound: synthesised from the same tempo and cue list. No files.
+   soundtrack(audioCtx, when): schedule the whole film starting at time `when`.
+   ===================================================================== */
+function soundtrack(ac, when = 0) {
+  const out = ac.createGain(); out.gain.value = 0.8; out.connect(ac.destination);
+  const tone = (t, freq, dur, vol, type = "sine", glideTo = null) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, when + t);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, when + t + dur);
+    g.gain.setValueAtTime(0.0001, when + t);
+    g.gain.exponentialRampToValueAtTime(vol, when + t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + t + dur);
+    o.connect(g).connect(out); o.start(when + t); o.stop(when + t + dur + 0.05);
+  };
+  const SOUNDS = {
+    thud: t => { tone(t, 90, 0.35, 0.7, "sine", 45); tone(t, 180, 0.08, 0.2, "triangle"); },
+    rise: t => tone(t, 220, sec(2), 0.15, "triangle", 440),
+    chime: t => { tone(t, 880, 1.2, 0.25); tone(t, 1320, 0.9, 0.12); },
+  };
+  for (let b = 0; b < DURATION / BEAT; b++) tone(b * BEAT, 440, 0.03, 0.04, "square"); // pulse
+  for (const cue of SFX_CUES) SOUNDS[cue.sound](cue.t);
+}
+
+/* =====================================================================
+   9. Public interface for the renderer and checks.
+   ===================================================================== */
+window.film = {
+  width: W, height: H, fps: FPS, frameCount: FRAMES, loop: IS_LOOP,
+  drawFrame, cuts: CUTS, cues: SFX_CUES, story: STORY, soundtrack,
+  regions: () => REGIONS.map(r => ({ ...r })),
+};
+
+/* =====================================================================
+   10. Preview: plays live when opened directly; scrubber and arrow keys.
+   The clock only chooses which frame to show; drawing never reads it.
+   ===================================================================== */
+if (RENDER) {
+  document.body.classList.add("render");
+  drawFrame(0);
+} else {
+  const scrub = document.getElementById("scrub"), readout = document.getElementById("readout");
+  scrub.max = FRAMES - 1;
+  let playing = true, audio = null, startTime = performance.now(), startFrame = 0, shown = -1;
+  const now = () => audio ? audio.currentTime * 1000 : performance.now();
+  const show = n => {
+    n = ((n % FRAMES) + FRAMES) % FRAMES;
+    if (n !== shown) { drawFrame(n); shown = n; scrub.value = n; readout.textContent = `${n} / ${(n / FPS).toFixed(2)} s`; }
+  };
+  const tick = () => {
+    if (playing) {
+      let n = startFrame + Math.floor((now() - startTime) / 1000 * FPS);
+      if (n >= FRAMES && !IS_LOOP) { startFrame = 0; startTime = now(); n = 0; if (audio) { audio.close(); audio = null; } }
+      show(n);
+    }
+    requestAnimationFrame(tick);
+  };
+  document.getElementById("play").onclick = () => {      // browsers need a click for sound
+    if (audio) audio.close();
+    audio = new AudioContext();
+    soundtrack(audio, audio.currentTime + 0.05);
+    startFrame = 0; startTime = (audio.currentTime + 0.05) * 1000; playing = true;
+  };
+  document.getElementById("pause").onclick = () => { playing = !playing; if (!playing && audio) { audio.close(); audio = null; } startFrame = shown; startTime = now(); };
+  scrub.oninput = () => { playing = false; if (audio) { audio.close(); audio = null; } show(+scrub.value); };
+  addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      playing = false; if (audio) { audio.close(); audio = null; }
+      show(shown + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? FPS : 1));
+      e.preventDefault();
+    } else if (e.key === " ") { document.getElementById("pause").click(); e.preventDefault(); }
+  });
+  show(0);
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

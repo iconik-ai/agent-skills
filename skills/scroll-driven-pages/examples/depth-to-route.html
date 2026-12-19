@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Kestrel Ridge at dawn (example: depth stack handing off to a drawn route)</title>
+<script>document.documentElement.classList.add('js')</script>
+<style>
+html { background: #1a2236; color: #fbefe0; }
+:root {
+  --sky: #24365e; --deep: #1a2236; --line: #2d3a58; --ink: #fbefe0; --dim: #a9b2c8; --accent: #f2a65a;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { overflow-x: clip; }
+body { margin: 0; font: 1.05rem/1.6 var(--sans); background: var(--deep); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+h1, h2 { font-family: var(--serif); font-weight: 400; line-height: .95; margin: 0; }
+.skip { position: absolute; left: -999rem; z-index: 30; padding: .6rem 1rem; background: var(--ink); color: var(--deep); }
+.skip:focus { position: fixed; left: 1rem; top: 1rem; }
+.top { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; justify-content: space-between; padding: 1.4rem 5vw;
+  font: 600 .72rem/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; color: #fff7ec; }
+
+/* Depth stack: one screen without script; tall and pinned with it. One box and one crop for every layer. */
+.depth .pin { position: relative; height: 100svh; overflow: hidden; background: linear-gradient(#162447, #3d4f7d 45%, #e9a77a 78%); }
+.depth .layer { position: absolute; inset: 0 0 auto; height: calc(100% * 1.25); }      /* 1.25 = 1 + travel */
+.depth .layer svg { width: 100%; height: 100%; display: block; }
+.js .depth .layer { will-change: transform; }
+.depth .title { position: absolute; z-index: 0; left: 0; right: 0; top: 30svh; text-align: center; padding: 0 1.25rem; }
+.depth h1 { font-size: clamp(3.4rem, 11vw, 10rem); letter-spacing: -.02em; color: #fff4e6; }
+.depth .title p { margin: 1rem auto 0; max-width: 28rem; color: #fde3c8; }
+.depth .layer[data-handoff]::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 100svh; background: var(--deep); }
+.js .depth { height: 380svh; }                          /* pinned for 280svh; the route rises over the last 100svh */
+.js .depth .pin { position: sticky; top: 0; }
+
+/* Route: pulled up one screen so it pins the moment the stack lets go. */
+.route { background: var(--deep); }
+.route .pin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 3rem; align-items: center; padding: 6rem 5vw; }
+.route h2 { font-size: clamp(2.4rem, 4.4vw, 4rem); margin-bottom: 1.2rem; }
+.route .km { font: 400 clamp(4.5rem, 9vw, 7.5rem)/.85 var(--serif); color: var(--accent); font-variant-numeric: tabular-nums; }
+.route .unit { font: 600 .72rem/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; color: var(--dim); margin-left: .5rem; }
+.route .cap { display: block; margin-top: .8rem; font: italic 1.25rem/1.3 var(--serif); min-height: 1.4em; }
+.route ol { list-style: none; padding: 0; margin: 1.6rem 0 0; display: grid; gap: .4rem; color: var(--dim); font-size: .92rem; }
+.route li[aria-current] { color: var(--ink); }
+.route li span { display: inline-block; width: 3.6rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.route svg { width: 100%; height: auto; max-height: 76svh; }
+.route .contours { fill: none; stroke: var(--line); stroke-width: 1.2; }
+.route .ghost { fill: none; stroke: #3a4868; stroke-width: 7; stroke-linecap: round; }
+.route .seg { fill: none; stroke: var(--accent); stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.route .stop { fill: var(--deep); stroke: var(--ink); stroke-width: 2.5; }
+.route .place { fill: var(--dim); font: italic 19px var(--serif); }
+.route .walker { fill: var(--accent); stroke: var(--deep); stroke-width: 3; }
+.js .route .seg { stroke-dashoffset: 1; }
+.js .route { height: 320svh; }
+.js .route .pin { position: sticky; top: 0; height: 100svh; padding-block: 0; }
+@media (prefers-reduced-motion: no-preference) { .js .route { margin-top: -100svh; position: relative; } }
+@media (max-width: 800px) {
+  .route .pin { grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: center; }
+  .route ol { display: none; }
+  .route svg { max-height: 48svh; }
+}
+.closing { padding: 7rem 5vw; display: grid; gap: 1.5rem; max-width: 60rem; }
+.closing h2 { font-size: clamp(2.2rem, 5vw, 3.8rem); }
+.closing p { color: var(--dim); margin: 0; max-width: 34rem; }
+footer { padding: 2rem 5vw 3rem; color: var(--dim); font-size: .85rem; border-top: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) {
+  .js .depth, .js .route { height: auto; }
+  .js .depth .pin { position: relative; }
+  .js .route .pin { position: relative; height: auto; padding-block: 6rem; }
+  .js .route .seg { stroke-dashoffset: 0 !important; opacity: 1 !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#closing">Skip the ridge and the route</a>
+<div class="top"><span>Kestrel Ridge Hut (placeholder)</span><span>Dawn walks</span></div>
+
+<section class="depth" data-scene aria-label="Kestrel Ridge at dawn, in layers">
+  <div class="pin">
+    <div class="layer" data-depth="0.15" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice">
+      <defs><radialGradient id="sun"><stop offset="0" stop-color="#fff1d6"/><stop offset=".35" stop-color="#ffd9a6"/><stop offset="1" stop-color="#ffd9a6" stop-opacity="0"/></radialGradient></defs>
+      <circle cx="820" cy="560" r="260" fill="url(#sun)"/><circle cx="820" cy="560" r="70" fill="#fff4de"/></svg></div>
+    <div class="layer" data-depth="0.3" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><path fill="#8b8fb3" d="M0 1000 L0 533 L40 534 L80 558 L120 568 L160 567 L200 552 L240 535 L280 520 L320 508 L360 517 L400 513 L440 500 L480 479 L520 465 L560 459 L600 464 L640 480 L680 512 L720 540 L760 558 L800 571 L840 578 L880 585 L920 618 L960 640 L1000 649 L1040 646 L1080 639 L1120 612 L1160 587 L1200 587 L1240 599 L1280 601 L1320 598 L1360 600 L1400 580 L1440 585 L1480 579 L1520 592 L1560 606 L1600 622 L1600 1000Z"/></svg></div>
+    <div class="layer" data-depth="0.6" aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><path fill="#4d5b88" d="M0 1000 L0 680 L32 664 L64 652 L96 645 L128 641 L160 637 L192 645 L224 637 L256 636 L288 635 L320 622 L352 625 L384 619 L416 626 L448 646 L480 666 L512 689 L544 703 L576 717 L608 717 L640 718 L672 726 L704 727 L736 739 L768 751 L800 760 L832 762 L864 748 L896 742 L928 725 L960 710 L992 704 L1024 703 L1056 712 L1088 717 L1120 724 L1152 721 L1184 718 L1216 708 L1248 711 L1280 700 L1312 703 L1344 712 L1376 720 L1408 724 L1440 713 L1472 702 L1504 685 L1536 667 L1568 648 L1600 640 L1600 1000Z M-1 679 L10 646 L21 679Z M29 665 L39 633 L49 665Z M51 659 L57 640 L63 659Z M87 649 L96 621 L105 649Z M107 646 L117 616 L127 646Z M130 643 L141 612 L151 643Z M159 643 L167 618 L175 643Z M182 648 L187 630 L193 648Z M212 642 L222 610 L232 642Z M233 640 L243 611 L252 640Z M256 640 L266 608 L276 640Z M286 638 L291 622 L296 638Z M300 632 L305 616 L311 632Z M327 627 L334 606 L341 627Z M362 626 L369 604 L376 626Z M389 626 L400 593 L410 626Z M417 636 L426 607 L436 636Z M436 648 L445 621 L454 648Z M465 665 L472 645 L478 665Z M485 679 L493 654 L500 679Z M515 698 L523 674 L530 698Z M537 707 L545 683 L552 707Z M566 719 L572 701 L578 719Z M592 721 L602 691 L612 721Z M621 722 L629 696 L637 722Z M639 724 L649 694 L658 724Z M667 730 L672 713 L678 730Z M694 731 L701 708 L709 731Z M712 737 L720 712 L728 737Z M751 751 L758 729 L766 751Z M767 757 L777 727 L787 757Z M803 765 L812 736 L822 765Z M826 766 L833 745 L839 766Z M846 757 L853 736 L860 757Z M882 747 L891 719 L900 747Z M912 734 L919 710 L927 734Z M939 720 L947 697 L954 720Z M975 710 L980 694 L985 710Z M1005 707 L1014 677 L1024 707Z M1019 708 L1029 678 L1038 708Z M1047 716 L1055 689 L1064 716Z M1060 718 L1070 687 L1079 718Z M1099 726 L1109 694 L1119 726Z M1123 727 L1129 708 L1135 727Z M1145 725 L1153 701 L1161 725Z M1184 719 L1193 690 L1202 719Z M1213 712 L1219 693 L1225 712Z M1239 715 L1248 688 L1256 715Z M1281 705 L1288 683 L1294 705Z M1296 706 L1304 682 L1312 706Z M1333 716 L1343 685 L1353 716Z M1350 720 L1359 694 L1367 720Z M1382 726 L1392 695 L1402 726Z M1411 724 L1418 702 L1426 724Z M1427 718 L1437 686 L1448 718Z M1463 707 L1468 689 L1474 707Z M1490 693 L1497 671 L1504 693Z M1518 676 L1527 645 L1537 676Z M1534 667 L1542 642 L1550 667Z M1569 649 L1579 619 L1589 649Z"/></svg></div>
+    <div class="title">
+      <h1>Up before the light</h1>
+      <p>Eleven kilometres from the hut to Kestrel Summit, timed to meet the sun. Invented trail, placeholder distances.</p>
+    </div>
+    <div class="layer" data-depth="1" data-handoff aria-hidden="true"><svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><path fill="#1a2236" d="M0 1000 L0 741 L28 742 L56 731 L84 724 L112 723 L140 722 L168 725 L196 737 L224 751 L252 762 L280 772 L308 779 L336 786 L364 783 L392 780 L420 781 L448 776 L476 782 L504 785 L532 791 L560 795 L588 803 L616 796 L644 799 L672 790 L700 779 L728 779 L756 780 L784 789 L812 807 L840 820 L868 829 L896 842 L924 843 L952 844 L980 843 L1008 842 L1036 843 L1064 846 L1092 845 L1120 855 L1148 857 L1176 849 L1204 845 L1232 829 L1260 817 L1288 800 L1316 780 L1344 774 L1372 765 L1400 764 L1428 765 L1456 760 L1484 762 L1512 762 L1540 753 L1568 746 L1596 741 L1624 745 L1600 1000Z M-4 745 L10 702 L24 745Z M14 746 L27 704 L41 746Z M41 733 L62 666 L84 733Z M58 730 L77 671 L96 730Z M80 727 L101 664 L121 727Z M126 726 L139 684 L153 726Z M149 731 L172 656 L196 731Z M188 747 L208 685 L228 747Z M207 755 L225 700 L243 755Z M244 770 L265 705 L286 770Z M277 780 L298 715 L319 780Z M302 786 L319 733 L336 786Z M338 788 L358 723 L379 788Z M369 784 L387 726 L406 784Z M393 785 L415 717 L436 785Z M419 782 L436 728 L454 782Z M458 785 L471 744 L484 785Z M476 788 L497 724 L517 788Z M510 795 L530 732 L550 795Z M548 800 L564 748 L581 800Z M565 806 L590 728 L615 806Z M594 802 L607 759 L621 802Z M615 802 L634 744 L653 802Z M651 795 L669 740 L687 795Z M674 785 L695 717 L717 785Z M705 783 L728 709 L752 783Z M728 784 L744 732 L761 784Z M767 792 L782 745 L797 792Z M790 805 L803 765 L816 805Z M827 824 L839 784 L852 824Z M857 836 L874 782 L891 836Z M878 846 L899 781 L920 846Z M889 847 L914 769 L939 847Z M925 848 L938 807 L951 848Z M942 848 L961 787 L980 848Z M955 847 L977 780 L998 847Z M980 846 L998 791 L1015 846Z M1005 847 L1029 773 L1053 847Z M1043 850 L1060 796 L1077 850Z M1069 850 L1094 771 L1120 850Z M1114 860 L1128 817 L1141 860Z M1134 861 L1146 823 L1158 861Z M1150 857 L1162 819 L1174 857Z M1154 853 L1179 775 L1203 853Z M1188 846 L1210 777 L1232 846Z M1211 833 L1231 769 L1252 833Z M1220 827 L1246 747 L1271 827Z M1243 817 L1266 747 L1289 817Z M1277 795 L1300 724 L1323 795Z M1318 780 L1335 725 L1353 780Z M1332 774 L1356 698 L1381 774Z M1374 768 L1387 728 L1400 768Z M1384 768 L1409 693 L1433 768Z M1406 769 L1424 712 L1442 769Z M1438 764 L1461 693 L1484 764Z M1479 766 L1499 702 L1519 766Z M1496 764 L1519 692 L1542 764Z M1516 759 L1534 703 L1552 759Z M1545 750 L1567 681 L1589 750Z"/></svg></div>
+  </div>
+</section>
+
+<section class="route" id="route" data-scene aria-label="The route from the hut to the summit">
+  <div class="pin">
+    <div>
+      <h2>Three climbs, one breakfast.</h2>
+      <p><span class="km" aria-hidden="true">11.6</span><span class="unit">km</span></p>
+      <strong class="cap" aria-live="polite">Saddle to Kestrel Summit</strong>
+      <ol>
+        <li><span>0 km</span>Hut, 04:40 start</li>
+        <li><span>4.2</span>Tarn Lake</li>
+        <li><span>7.9</span>Long Saddle</li>
+        <li><span>11.6</span>Kestrel Summit, sunrise</li>
+      </ol>
+    </div>
+    <svg viewBox="0 0 1000 620" role="img" aria-label="Map of the trail from the hut past Tarn Lake and Long Saddle to Kestrel Summit">
+      <path class="contours" d="M820 210 L818 220 L812 228 L804 236 L795 242 L787 248 L778 253 L770 258 L761 263 L751 266 L741 267 L730 268 L720 268 L710 269 L698 270 L686 271 L673 271 L660 268 L648 263 L641 255 L638 245 L639 235 L642 226 L645 217 L647 210 L647 203 L645 195 L645 187 L646 178 L649 170 L656 163 L665 157 L675 152 L685 147 L696 144 L708 141 L720 140 L732 142 L743 146 L752 153 L759 160 L765 167 L770 173 L778 177 L787 181 L798 186 L809 192 L817 201Z M861 210 L854 223 L847 235 L839 247 L831 258 L821 267 L809 276 L794 282 L780 287 L765 291 L751 296 L736 302 L720 309 L701 315 L681 318 L660 317 L643 309 L630 297 L623 282 L620 267 L618 254 L615 242 L610 232 L603 221 L596 210 L592 197 L591 184 L595 172 L602 160 L611 148 L622 137 L633 126 L647 117 L664 110 L682 106 L702 108 L720 113 L736 121 L749 129 L762 135 L775 139 L791 141 L810 143 L830 148 L847 156 L860 167 L866 181 L865 196Z M898 210 L895 227 L889 243 L877 258 L863 271 L846 282 L830 292 L816 303 L802 316 L788 331 L769 347 L746 359 L720 365 L693 363 L668 354 L648 339 L633 322 L621 305 L610 292 L597 280 L582 269 L567 257 L554 243 L546 227 L542 210 L542 193 L544 175 L548 157 L554 139 L563 121 L578 105 L599 93 L624 87 L651 87 L677 92 L700 97 L720 101 L739 102 L760 99 L784 95 L811 93 L838 96 L862 105 L879 119 L890 137 L896 156 L898 175 L899 193Z M937 210 L926 230 L912 248 L898 265 L888 282 L881 301 L874 324 L864 349 L846 372 L821 390 L788 398 L753 397 L720 388 L691 374 L666 359 L643 347 L621 338 L597 329 L573 319 L551 306 L532 290 L518 272 L507 252 L497 232 L489 210 L482 187 L479 162 L484 138 L500 116 L525 99 L557 89 L591 86 L622 85 L649 83 L672 78 L695 68 L720 56 L749 45 L782 39 L815 40 L845 50 L870 65 L890 84 L906 104 L920 124 L932 145 L940 166 L942 188Z M950 210 L948 232 L951 256 L958 283 L963 314 L959 346 L942 375 L913 396 L874 408 L832 410 L791 406 L754 399 L720 393 L688 389 L656 386 L624 382 L592 374 L563 361 L538 345 L514 327 L491 308 L466 288 L442 265 L422 239 L410 210 L412 180 L429 152 L459 130 L495 114 L530 102 L560 92 L584 79 L604 61 L625 40 L651 19 L683 2 L720 -7 L759 -7 L796 0 L831 12 L862 27 L892 44 L919 62 L942 84 L958 108 L965 135 L964 162 L957 187Z M1015 210 L1039 241 L1055 277 L1056 313 L1040 347 L1007 373 L964 391 L918 401 L874 407 L833 413 L796 419 L758 425 L720 429 L681 428 L643 422 L607 412 L572 400 L536 388 L497 375 L456 360 L416 340 L383 313 L365 280 L366 245 L383 210 L413 180 L445 155 L473 134 L492 113 L506 88 L517 60 L533 30 L558 2 L592 -20 L632 -33 L676 -39 L720 -39 L764 -36 L807 -30 L849 -20 L888 -5 L920 17 L944 44 L957 75 L963 106 L967 134 L976 159 L992 183Z M1132 210 L1136 251 L1119 289 L1087 323 L1047 350 L1005 372 L966 392 L928 411 L891 429 L851 444 L808 453 L764 457 L720 456 L677 454 L632 452 L584 453 L531 452 L476 445 L424 429 L384 401 L361 364 L358 321 L370 279 L390 242 L408 210 L419 181 L421 151 L419 118 L420 82 L431 46 L454 13 L488 -14 L529 -35 L574 -51 L621 -64 L669 -75 L720 -80 L771 -78 L820 -65 L861 -43 L893 -12 L917 20 L936 50 L958 75 L988 96 L1026 116 L1069 141 L1108 172Z M371 430 L367 437 L362 442 L358 448 L355 453 L352 460 L350 467 L347 475 L341 483 L333 488 L322 491 L311 491 L300 488 L291 483 L282 479 L275 475 L268 471 L260 469 L252 465 L245 461 L239 456 L234 450 L231 444 L228 437 L225 430 L223 422 L222 414 L223 406 L228 399 L237 394 L247 391 L258 390 L268 389 L277 389 L284 387 L292 384 L300 380 L310 376 L320 374 L331 375 L341 378 L349 383 L355 389 L361 396 L365 402 L369 409 L371 416 L372 423Z M397 430 L396 439 L397 449 L400 461 L402 474 L400 487 L393 499 L381 508 L365 513 L347 514 L330 512 L314 509 L300 507 L287 505 L273 504 L260 502 L246 499 L234 493 L223 487 L213 479 L204 471 L194 463 L183 453 L175 442 L170 430 L171 417 L178 406 L190 396 L205 390 L220 385 L233 380 L243 375 L251 368 L260 359 L271 350 L284 343 L300 339 L316 339 L332 342 L346 347 L360 353 L372 360 L384 368 L393 377 L400 387 L403 398 L402 410 L400 420Z M444 430 L455 445 L463 462 L464 480 L456 497 L440 509 L419 518 L396 523 L375 526 L355 529 L337 532 L319 535 L300 537 L281 536 L263 533 L245 529 L228 523 L210 517 L191 511 L171 503 L152 493 L136 480 L127 464 L127 447 L136 430 L150 415 L166 403 L180 393 L189 383 L196 371 L201 357 L209 342 L221 329 L237 318 L257 312 L278 309 L300 309 L321 310 L342 313 L363 318 L382 325 L398 336 L409 349 L415 364 L418 379 L420 393 L425 405 L433 417Z M521 430 L523 452 L515 473 L497 491 L476 505 L453 517 L432 528 L412 538 L392 548 L370 556 L347 561 L324 563 L300 562 L277 561 L253 560 L227 560 L199 560 L169 556 L141 548 L119 533 L107 513 L105 490 L112 467 L123 447 L132 430 L138 414 L139 398 L138 380 L139 361 L145 342 L157 324 L175 310 L197 298 L221 290 L247 283 L273 277 L300 274 L327 275 L354 282 L376 294 L393 311 L406 328 L416 344 L428 357 L444 369 L465 380 L488 393 L508 410Z"/>
+      <path class="ghost" d="M90 560 C200 520 240 450 300 430 C380 400 420 330 480 300 C560 260 600 250 650 250 C690 250 700 220 720 210"/>
+      <path class="seg" data-km="0 4.2" data-label="Hut to Tarn Lake" pathLength="1" d="M90 560 C200 520 240 450 300 430"/>
+      <path class="seg" data-km="4.2 7.9" data-label="Tarn Lake to Long Saddle" pathLength="1" d="M300 430 C380 400 420 330 480 300"/>
+      <path class="seg" data-km="7.9 11.6" data-label="Saddle to Kestrel Summit" pathLength="1" d="M480 300 C560 260 600 250 650 250 C690 250 700 220 720 210"/>
+      <g aria-hidden="true">
+        <circle class="stop" cx="90" cy="560" r="9"/><circle class="stop" cx="300" cy="430" r="9"/>
+        <circle class="stop" cx="480" cy="300" r="9"/><circle class="stop" cx="720" cy="210" r="9"/>
+        <text class="place" x="110" y="596">Hut</text><text class="place" x="318" y="466">Tarn Lake</text>
+        <text class="place" x="496" y="340">Long Saddle</text><text class="place" x="740" y="196">Kestrel Summit</text>
+      </g>
+      <circle class="walker" r="11" transform="translate(720 210)" aria-hidden="true"/>
+    </svg>
+  </div>
+</section>
+
+<section class="closing" id="closing" tabindex="-1">
+  <h2>Breakfast is at the top.</h2>
+  <p>The hut packs it, you carry it. Head torches on the hooks by the door. Every name, time and distance on this page is a placeholder.</p>
+</section>
+<footer>Example page from the Scroll Driven Pages skill: depth stack, hand-off, drawn route. All art is inline SVG.</footer>
+
+<script type="module">
+import { addScene, markBeats, reducedMotion } from '../templates/lib/engine.js';
+import { phase } from '../templates/lib/math.js';
+import { depthScene } from '../templates/lib/layers.js';
+import { drawRoute } from '../templates/lib/route.js';
+
+// Depth: travel 0.25 matches the 125% layer box. The hand-off window starts as the
+// route (pulled up one screen) begins to rise: 280svh pinned, last 100svh = 0.64.
+const depth = document.querySelector('.depth');
+markBeats(depth, [{ from: 0.1, to: 0.4 }, { from: 0.4, to: 0.6 }, { from: 0.7, to: 0.86 }]);
+if (!reducedMotion.matches) depthScene(depth, { travel: 0.25, handoff: [0.6, 1] });
+
+// Route: stop names live in the list and data-label; numbers in data-km.
+const route = document.getElementById('route');
+const stops = [...route.querySelectorAll('ol li')];
+const segments = [...route.querySelectorAll('.seg')].map(path => {
+  const [from, to] = path.dataset.km.split(' ').map(Number);
+  return { path, from, to, label: path.dataset.label };
+});
+const WIN = [0.08, 0.92];
+markBeats(route, segments.map((s, i) => ({ from: WIN[0] + i * (WIN[1] - WIN[0]) / 3, to: WIN[0] + (i + 1) * (WIN[1] - WIN[0]) / 3 })));
+if (!reducedMotion.matches) {
+  const km = route.querySelector('.km');
+  drawRoute(route, { segments, window: WIN, marker: route.querySelector('.walker'), caption: route.querySelector('.cap'),
+    onStep: i => stops.forEach((li, k) => k === i + 1 ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current')) });
+  // The lib's counter rounds to whole numbers; this trail wants one decimal, so it writes its own.
+  addScene(route, p => {
+    const q = phase(p, WIN[0], WIN[1]) * 3, i = Math.min(2, Math.floor(q)), s = segments[i];
+    km.textContent = (s.from + (s.to - s.from) * Math.min(1, q - i)).toFixed(1);
+  });
+}
+</script>
+</body>
+</html>
